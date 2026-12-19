@@ -14,6 +14,10 @@ async def fetch_inventory(sku: str):
         "SKU102": {
             "warehouse": "Bangalore",
             "available_stock": 75
+        },
+        "SKU1001": {
+            "warehouse": "Hyderabad",
+            "available_stock": 150
         }
     }
 
@@ -38,6 +42,10 @@ async def fetch_shipping(shipment_id: str):
         "SHIP102": {
             "tracking_number": "TRK789012",
             "status": "Delivered"
+        },
+        "SHIP3001": {
+            "tracking_number": "TRK300100",
+            "status": "In Transit"
         }
     }
 
