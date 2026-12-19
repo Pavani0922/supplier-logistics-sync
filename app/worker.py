@@ -1,3 +1,4 @@
+
 import asyncio
 import logging
 import time
@@ -12,6 +13,16 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
+async def process_enrichment(payload):
+    if not payload.get("sku") or not payload.get("shipment_id"):
+        raise ValueError("Payload is missing SKU or shipment ID")
+
+    return await enrich_order(
+        payload["sku"],
+        payload["shipment_id"]
+    )
+
+
 async def process_job(job):
     tenant_id = job["tenant_id"]
     event_id = job["event_id"]
@@ -20,14 +31,8 @@ async def process_job(job):
     db = SessionLocal()
 
     try:
-        if not payload.get("sku") or not payload.get("shipment_id"):
-            raise ValueError("Payload is missing SKU or shipment ID")
-
         result = await retry_service.execute_with_retry(
-            lambda: enrich_order(
-                payload["sku"],
-                payload["shipment_id"]
-            ),
+            lambda: process_enrichment(payload),
             tenant_id=tenant_id,
             event_id=event_id,
             payload=payload
