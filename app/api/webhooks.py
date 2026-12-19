@@ -264,6 +264,8 @@ def get_dead_letter_events(db: Session = Depends(get_db)):
 async def retry_dead_letter_event(
     event_id: str,
     tenant_id: str,
+    sku: str,
+    shipment_id: str,
     db: Session = Depends(get_db)
 ):
     dlq_event = db.query(DeadLetterEvent).filter_by(
@@ -278,17 +280,9 @@ async def retry_dead_letter_event(
             detail="Pending dead letter event not found"
         )
 
-    if not isinstance(dlq_event.payload, dict):
-        raise HTTPException(status_code=400, detail="Invalid dead letter payload")
-
-    if (
-        not dlq_event.payload.get("sku")
-        or not dlq_event.payload.get("shipment_id")
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Cannot retry: payload is missing SKU or shipment ID"
-        )
+    corrected_payload = dict(dlq_event.payload)
+    corrected_payload["sku"] = sku
+    corrected_payload["shipment_id"] = shipment_id
 
     try:
         lock_data = lock_service.acquire_lock(tenant_id, event_id)
@@ -306,16 +300,14 @@ async def retry_dead_letter_event(
 
     try:
         result = await retry_service.execute_with_retry(
-            lambda: enrich_order(
-                dlq_event.payload["sku"],
-                dlq_event.payload["shipment_id"]
-            ),
+            lambda: enrich_order(sku, shipment_id),
             tenant_id=tenant_id,
             event_id=event_id,
-            payload=dlq_event.payload
+            payload=corrected_payload
         )
 
         if isinstance(result, dict) and result.get("status") == "failed":
+            dlq_event.payload = corrected_payload
             dlq_event.retry_count += 1
             db.commit()
 
@@ -326,6 +318,7 @@ async def retry_dead_letter_event(
                 "result": result
             }
 
+        dlq_event.payload = corrected_payload
         dlq_event.status = "resolved"
         dlq_event.retry_count += 1
 
