@@ -2,6 +2,13 @@
 
 A FastAPI-based backend service that receives supplier webhooks, verifies HMAC-SHA256 signatures, prevents duplicate events, and processes order enrichment asynchronously using Redis.
 
+## Live Deployment
+
+- **Public API:** https://supplier-logistics-sync.onrender.com
+- **Swagger API Documentation:** https://supplier-logistics-sync.onrender.com/docs
+- **Health Check:** https://supplier-logistics-sync.onrender.com/health
+- **GitHub Repository:** https://github.com/Pavani0922/supplier-logistics-sync
+
 ## Features
 
 - Multi-tenant webhook ingestion.
@@ -15,6 +22,7 @@ A FastAPI-based backend service that receives supplier webhooks, verifies HMAC-S
 - Parallel inventory and shipping enrichment.
 - Exponential backoff retry mechanism.
 - Database-backed Dead Letter Queue (DLQ).
+- Corrected payload support for DLQ recovery.
 - Docker Compose support.
 - Automated unit and integration tests.
 
@@ -53,15 +61,10 @@ supplier-logistics-sync/
 │   ├── worker.py
 │   └── main.py
 ├── tests/
-│   ├── test_enrichment_service.py
-│   ├── test_rate_limiter.py
-│   ├── test_retry_service.py
-│   ├── test_security.py
-│   ├── test_token_service.py
-│   └── test_webhooks.py
 ├── Dockerfile
 ├── docker-compose.yml
-└── requirements.txt
+├── requirements.txt
+└── README.md
 ```
 
 ## Prerequisites
@@ -69,6 +72,7 @@ supplier-logistics-sync/
 - Python 3.12
 - Docker Desktop
 - Docker Compose
+- Redis
 
 ## Run Using Docker
 
@@ -170,9 +174,21 @@ Returns failed webhook processing records.
 
 ### Retry Dead Letter Event
 
-**Endpoint:** `POST /webhooks/dlq/{event_id}/retry?tenant_id=tenant_001`
+**Endpoint:** `POST /webhooks/dlq/{event_id}/retry`
 
-Retries a pending dead letter event.
+Required query parameters:
+
+- `tenant_id`
+- `sku`
+- `shipment_id`
+
+Example:
+
+```text
+POST /webhooks/dlq/ORDER4002/retry?tenant_id=tenant_001&sku=SKU1001&shipment_id=SHIP3001
+```
+
+The endpoint retries a pending dead letter event using the corrected payload and marks successfully recovered events as resolved.
 
 ## Processing Architecture
 
@@ -188,6 +204,7 @@ Retries a pending dead letter event.
 10. Inventory and shipping information are fetched concurrently.
 11. Failed operations are retried using exponential backoff.
 12. Permanently failed operations are recorded in the DLQ.
+13. Failed events can be retried with corrected payload data.
 
 ## Run Tests
 
@@ -197,24 +214,34 @@ Run all automated tests:
 ./venv/bin/python -m unittest discover -s tests -v
 ```
 
-The current test suite contains 22 tests covering webhook ingestion, signature validation, token handling, rate limiting, retries, and enrichment.
+**Test result:** 22 automated tests passed.
+
+Tests cover webhook ingestion, signature validation, token handling, rate limiting, retries, and enrichment.
 
 ## Configuration
 
-The application uses these environment variables:
+The application uses environment variables:
 
 - `REDIS_URL`: Redis connection URL.
 - `DATABASE_URL`: SQLAlchemy database connection URL.
+- `TENANT_001_WEBHOOK_SECRET`: Tenant webhook secret.
+- `TENANT_002_WEBHOOK_SECRET`: Tenant webhook secret.
+- `TENANT_003_WEBHOOK_SECRET`: Tenant webhook secret.
+- Tenant client IDs and client secrets for simulated OAuth2 authentication.
 
-Docker Compose provides local development defaults.
+Use `.env` for local configuration. Never commit actual credentials to GitHub. Refer to `.env.example` for configuration placeholders.
 
-## Demo Data and Limitations
+## Demo Data and Deployment Limitations
 
-- OAuth2 is simulated using a mock provider.
+- OAuth2 authentication is simulated using a mock provider.
 - Inventory and shipping information use simulated datasets.
-- Supplier credentials and tenant secrets are currently demo configuration values.
+- Supplier credentials and tenant secrets are demo configuration values.
+- The public demo is deployed on Render's free tier.
+- The free web service may spin down after inactivity.
+- The current deployment uses temporary SQLite storage, so database records may be lost after service restarts or redeployments.
+- The free Redis-compatible service does not provide persistent storage.
 - The current Redis list queue uses polling and does not yet provide durable job acknowledgement and recovery after a worker crash.
-- SQLite is used for local development; PostgreSQL is more appropriate for production deployments.
+- SQLite is used for local development; PostgreSQL and persistent infrastructure are recommended for production deployments.
 
 ## Future Improvements
 
@@ -222,7 +249,8 @@ Docker Compose provides local development defaults.
 - Add durable queue acknowledgement and recovery.
 - Use PostgreSQL for production persistence.
 - Add production secret management.
-- Add monitoring, structured logging, and deployment automation.
+- Add monitoring and structured logging.
+- Implement automated deployment pipelines.
 
 ## License
 
